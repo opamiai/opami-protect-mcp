@@ -1,0 +1,42 @@
+{
+  "name": "opami-protect-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that hides private and sensitive data in text and files for Claude Code, Codex, Cursor and other agent tools",
+  "mcpName": "io.github.opamiai/opami-protect-mcp",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "opami-protect-mcp": "dist/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:pack": "vitest run --config vitest.pack.config.ts",
+    "prepack": "npm run build",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "opami-protect": "^0.1.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.5",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "tsup": "9.0.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  }
+}

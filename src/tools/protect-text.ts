@@ -1,0 +1,93 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { OpamiProtect } from "opami-protect";
+import { z } from "zod";
+import type { MapStore } from "../map-store.js";
+import { protectPlaceholders } from "../protect-placeholders.js";
+import { fail, ok, runTool } from "../tool-result.js";
+
+export const protectTextInput = {
+  text: z.string().min(1).describe("The text to protect. Must not be empty."),
+  exclude: z
+    .array(z.string())
+    .max(50)
+    .optional()
+    .describe('Categories, sub-categories or types to leave as they are (for example "contact.email"). At most 50.'),
+  output: z
+    .enum(["placeholders", "replace"])
+    .optional()
+    .describe('"placeholders" (default) or "replace" (fake data in 7 languages, costs 2x, cannot be restored).'),
+  return_map: z
+    .boolean()
+    .optional()
+    .describe("Also return the placeholder map with the real values. Default false."),
+};
+
+export const protectTextOutput = z.object({
+  output: z.enum(["placeholders", "replace"]),
+  placeholder_text: z.string().optional(),
+  map_id: z.string().optional(),
+  placeholder_count: z.number().optional(),
+  placeholders: z
+    .array(
+      z.object({
+        placeholder: z.string(),
+        entity_id: z.string(),
+        type: z.string(),
+        text: z.string(),
+      }),
+    )
+    .optional(),
+  replaced_text: z.string().optional(),
+  usage: z.object({ characters: z.number(), cost_eur: z.string() }),
+  request_id: z.string(),
+});
+
+export type ProtectTextOutput = z.infer<typeof protectTextOutput>;
+
+const DESCRIPTION =
+  "Hides private and sensitive data (names, emails, phone numbers and similar) in a text by replacing them with " +
+  "placeholders such as [PERSON_1]. The text is sent to the Opami Protect API, which keeps nothing. " +
+  "This is pseudonymisation, and it can be reversed: the server keeps the placeholder map in its own memory for this session and " +
+  "returns a short map_id, and restore_text with that map_id puts the real values back. The real values " +
+  "stay in the server and out of the result unless return_map is true. output: \"replace\" swaps in fake data instead; it " +
+  "works in 7 languages, costs twice as much and cannot be restored.";
+
+export function registerProtectText(
+  server: McpServer,
+  store: MapStore,
+  getClient: () => OpamiProtect,
+): void {
+  server.registerTool(
+    "protect_text",
+    {
+      description: DESCRIPTION,
+      inputSchema: protectTextInput,
+      outputSchema: protectTextOutput,
+    },
+    ({ text, exclude, output, return_map }) =>
+      runTool(async () => {
+        const client = getClient();
+        if (output === "replace") {
+          const r = await client.detect({ text, ...(exclude && { exclude }), output: "replace" });
+          const replaced = (r as { replacedText?: unknown }).replacedText;
+          if (typeof replaced !== "string") return fail("Unexpected response from the API");
+          return ok(protectTextOutput, {
+            output: "replace",
+            replaced_text: replaced,
+            usage: { characters: r.usage.characters, cost_eur: r.usage.costEur },
+            request_id: r.requestId,
+          });
+        }
+        const r = await protectPlaceholders(client, store, text, exclude);
+        return ok(protectTextOutput, {
+          output: "placeholders",
+          placeholder_text: r.placeholder_text,
+          map_id: r.map_id,
+          placeholder_count: r.placeholder_count,
+          ...(return_map === true && { placeholders: r.entries }),
+          usage: r.usage,
+          request_id: r.request_id,
+        });
+      }),
+  );
+}

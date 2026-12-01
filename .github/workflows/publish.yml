@@ -1,0 +1,92 @@
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish (must equal package.json and server.json)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.repository == 'opamiai/opami-protect-mcp' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Preflight
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "$1"; exit 1; }
+          [ -n "$NPM_TOKEN" ] || fail "NPM_TOKEN is not set; add it before publishing"
+          pkg_version=$(node -p "require('./package.json').version")
+          srv_version=$(node -p "require('./server.json').version")
+          srv_pkg_version=$(node -p "require('./server.json').packages[0].version")
+          [ "$VERSION" = "$pkg_version" ] || fail "version input $VERSION does not match package.json $pkg_version"
+          [ "$VERSION" = "$srv_version" ] || fail "version input $VERSION does not match server.json $srv_version"
+          [ "$VERSION" = "$srv_pkg_version" ] || fail "version input $VERSION does not match server.json packages[0] $srv_pkg_version"
+          mcp_name=$(node -p "require('./package.json').mcpName")
+          srv_name=$(node -p "require('./server.json').name")
+          [ "$mcp_name" = "$srv_name" ] || fail "package.json mcpName $mcp_name does not match server.json name $srv_name"
+          [ ! -e vendor ] || fail "SDK still vendored; merge the launch re-lock first"
+          resolved=$(node -p "require('./package-lock.json').packages['node_modules/opami-protect'].resolved")
+          case "$resolved" in
+            https://registry.npmjs.org/*) ;;
+            *) fail "SDK still vendored; merge the launch re-lock first" ;;
+          esac
+          range=$(node -p "require('./package.json').dependencies['opami-protect']")
+          sdk_out=$(npm view "opami-protect@$range" version 2>/dev/null) && sdk_rc=0 || sdk_rc=$?
+          if [ "$sdk_rc" -ne 0 ] || [ -z "$sdk_out" ]; then
+            fail "JS SDK opami-protect@$range is not on npm; launch the JS SDK first"
+          fi
+          curl -fsS https://pypi.org/pypi/opami-protect/json -o /dev/null \
+            || fail "Python SDK opami-protect is not on PyPI; launch the Python SDK first"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:pack
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          out=$(npm view "opami-protect-mcp@$VERSION" version 2>err.txt) && rc=0 || rc=$?
+          err=$(cat err.txt)
+          if [ "$rc" -eq 0 ] && [ "$out" = "$VERSION" ]; then
+            echo "opami-protect-mcp@$VERSION already on npm, skipping"
+          elif { [ "$rc" -eq 0 ] && [ -z "$out" ]; } || { [ "$rc" -ne 0 ] && printf '%s' "$err" | grep -q 'E404'; }; then
+            npm publish --access public
+          else
+            echo "npm view opami-protect-mcp@$VERSION failed; not publishing"
+            echo "$err"
+            exit 1
+          fi
+      - name: Install mcp-publisher
+        run: |
+          set -euo pipefail
+          MCP_PUBLISHER_VERSION=v1.8.10
+          MCP_PUBLISHER_SHA256=32d287ed6fb7dc04eddd2621097784c06a355b2348b35ccc630a1643aa75ff4a
+          curl -fsSL -o mcp-publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
