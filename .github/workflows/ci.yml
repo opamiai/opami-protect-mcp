@@ -11,7 +11,7 @@ jobs:
   checks:
     name: Node ${{ matrix.node }}
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: [self-hosted, opami-ci, opami-ci-light]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -37,7 +37,7 @@ jobs:
     name: ci-ok
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     needs: [checks]
-    runs-on: [self-hosted, opami-ci, opami-ci-light]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail when any needed job did not succeed
