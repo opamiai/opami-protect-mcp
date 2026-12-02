@@ -15,7 +15,7 @@ export interface JsonMockResponse {
 
 /** A network-level failure instead of a JSON answer. */
 export interface NetworkMockResponse {
-  network: "dropped" | "refused" | "body_read";
+  network: "dropped" | "refused" | "body_read" | "hang";
 }
 
 export type MockResponse = JsonMockResponse | NetworkMockResponse;
@@ -42,6 +42,15 @@ export function mockApi(responses: MockResponse[]): { requests: RecordedRequest[
       const r = responses[Math.min(i++, responses.length - 1)];
       if (!r) throw new Error("mockApi: no response configured");
       if ("network" in r) {
+        if (r.network === "hang") {
+          // Never answers: rejects only when the request signal aborts (the SDK's per-attempt timeout).
+          const signal = init?.signal;
+          return new Promise<Response>((_resolve, reject) => {
+            if (!signal) return;
+            if (signal.aborted) reject(signal.reason);
+            else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        }
         if (r.network === "dropped") throw new TypeError("fetch failed");
         if (r.network === "refused") {
           throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) });

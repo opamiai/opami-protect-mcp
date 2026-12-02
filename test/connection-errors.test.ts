@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { APITimeoutError, type OpamiProtect } from "opami-protect";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MapStore } from "../src/map-store.js";
 import {
   CONNECTION_FAILED_TOOL_MESSAGE,
@@ -36,8 +37,8 @@ const LEAKS = [
   "fetch failed",
   "terminated",
   "ECONNREFUSED",
-  "sdk-timeout-msg",
-  "cause-sentinel",
+  "Idempotency-Key",
+  "TimeoutError",
   "api-protect.opami.ai",
 ];
 
@@ -51,6 +52,7 @@ beforeEach(async () => {
   closers = [];
 });
 afterEach(async () => {
+  vi.useRealTimers();
   for (const c of closers) await c();
   api?.restore();
   api = undefined;
@@ -76,6 +78,14 @@ function parseError(res: Record<string, unknown>) {
   expect(content[0]!.type).toBe("text");
   for (const leak of LEAKS) expect(JSON.stringify(res), leak).not.toContain(leak);
   return JSON.parse(content[0]!.text) as unknown;
+}
+
+/** The installed SDK's default per-attempt timeout, read from its build so a change there does not break the test. */
+function sdkTimeoutMs(): number {
+  const dist = readFileSync(createRequire(import.meta.url).resolve("opami-protect"), "utf8");
+  const m = /DEFAULT_TIMEOUT_MS\s*=\s*([0-9.e]+)/.exec(dist);
+  if (!m) throw new Error("DEFAULT_TIMEOUT_MS not found in the opami-protect build");
+  return Number(m[1]);
 }
 
 const MAY_RUN = { message: CONNECTION_FAILED_TOOL_MESSAGE, code: "api_connection_failed", may_have_run: true };
@@ -124,16 +134,28 @@ describe("connection errors", () => {
   });
 
   describe.each(TOOLS)("timeout: %s", (tool) => {
-    it("maps APITimeoutError to api_timeout", async () => {
-      // Vendored SDK 0.1.0 cannot raise a timeout from HTTP (its timeout signal is a placeholder), so
-      // this case injects a stub client. A follow-up moves it to an HTTP test once the SDK has the timeout.
-      const reject = async () => {
-        throw new APITimeoutError("sdk-timeout-msg", { cause: new Error("cause-sentinel") });
-      };
-      const stub = { detect: reject, protect: reject } as unknown as OpamiProtect;
-      const client = await setup({ getClient: () => stub });
-      const res = await client.callTool({ name: tool, arguments: argsFor(tool) });
+    it("gives an api_timeout may-have-run error without retry, then the next call works with a new key", async () => {
+      const client = await setup();
+      api = mockApi([{ network: "hang" }, { body: successFor(tool) }]);
+      // The SDK builds its per-attempt signal with setTimeout (startAttemptTimer), so fake exactly that.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      // The MCP client's own request timeout also uses setTimeout; keep it far beyond the SDK's.
+      const pending = client.callTool({ name: tool, arguments: argsFor(tool) }, undefined, {
+        timeout: 100 * sdkTimeoutMs(),
+      });
+      await vi.waitFor(() => expect(api!.requests).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(sdkTimeoutMs() + 1);
+      const res = await pending;
       expect(parseError(res)).toEqual({ message: TIMEOUT_TOOL_MESSAGE, code: "api_timeout", may_have_run: true });
+      expect(api.requests).toHaveLength(1);
+
+      vi.useRealTimers();
+      const next = await client.callTool({ name: tool, arguments: argsFor(tool) });
+      expect(next.isError).toBeFalsy();
+      expect(next.structuredContent).toBeDefined();
+      expect(api.requests).toHaveLength(2);
+      expect(api.requests[1]!.headers["idempotency-key"]).toBeTruthy();
+      expect(api.requests[1]!.headers["idempotency-key"]).not.toBe(api.requests[0]!.headers["idempotency-key"]);
     });
   });
 
