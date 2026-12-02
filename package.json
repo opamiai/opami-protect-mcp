@@ -38,5 +38,13 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/opamiai/opami-protect-mcp.git"
+  },
+  "homepage": "https://github.com/opamiai/opami-protect-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/opamiai/opami-protect-mcp/issues"
   }
 }

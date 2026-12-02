@@ -74,7 +74,7 @@ jobs:
           if [ "$rc" -eq 0 ] && [ "$out" = "$VERSION" ]; then
             echo "opami-protect-mcp@$VERSION already on npm, skipping"
           elif { [ "$rc" -eq 0 ] && [ -z "$out" ]; } || { [ "$rc" -ne 0 ] && printf '%s' "$err" | grep -q 'E404'; }; then
-            npm publish --access public
+            npm publish --provenance --access public
           else
             echo "npm view opami-protect-mcp@$VERSION failed; not publishing"
             echo "$err"
