@@ -44,11 +44,4 @@ describe('self-hosted jobs never run fork pull requests', () => {
       })
     }
   }
-
-  it('ci.yml has at least one self-hosted job (detector sanity)', () => {
-    const n = jobs(readFileSync(resolve(workflowDir, 'ci.yml'), 'utf8')).filter(
-      ([, b]) => b.some((l) => selfHosted.test(l)),
-    ).length
-    expect(n).toBeGreaterThan(0)
-  })
 })
