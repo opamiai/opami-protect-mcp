@@ -52,7 +52,13 @@ export type ProtectTextOutput = z.infer<typeof protectTextOutput>;
 export const LONG_TEXT_NOTE =
   "Placeholders mode splits a text longer than 20,000 characters into overlapping parts, one API request each, and " +
   "returns one placeholder text and one map_id. The overlap is billed (about 1% of a long text). Labels are linked " +
-  'across parts by exact spelling, so "Ana Silva" and "Dr. Silva" in different parts can stay two labels.';
+  'across parts by exact spelling, so "Ana Silva" and "Dr. Silva" in different parts can stay two labels. If a later ' +
+  "part fails, earlier parts have already run and may have been billed; calling again sends every part again.";
+
+/** protect_text only (protect_file has no return_map). */
+const RETURN_MAP_SPLIT_NOTE =
+  " For a split text, return_map gives each entry's own placeholder as its entity_id, not an API entity id, so one " +
+  "placeholder is one entity.";
 
 const DESCRIPTION =
   "Hides private and sensitive data (names, emails, phone numbers and similar) in a text by replacing them with " +
@@ -61,7 +67,8 @@ const DESCRIPTION =
   "returns a short map_id, and restore_text with that map_id puts the real values back. The real values " +
   "stay in the server and out of the result unless return_map is true. output: \"replace\" swaps in fake data instead; it " +
   "works in 7 languages, costs twice as much and cannot be restored. " +
-  LONG_TEXT_NOTE;
+  LONG_TEXT_NOTE +
+  RETURN_MAP_SPLIT_NOTE;
 
 export function registerProtectText(
   server: McpServer,

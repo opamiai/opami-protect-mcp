@@ -1,6 +1,6 @@
 import type { OpamiProtect, Placeholder } from "opami-protect";
 import type { MapStore } from "./map-store.js";
-import { ToolError } from "./tool-result.js";
+import { markSplit, ToolError } from "./tool-result.js";
 
 /** The most Unicode code points the API takes in one request; longer texts go through an SDK Session. */
 export const MAX_CHARS_PER_REQUEST = 20_000;
@@ -58,7 +58,12 @@ export async function protectPlaceholders(
     };
   }
   const session = client.session({ maxChars: MAX_CHARS_PER_REQUEST });
-  const r = await session.protect(text, options);
+  let r: Awaited<ReturnType<typeof session.protect>>;
+  try {
+    r = await session.protect(text, options);
+  } catch (err) {
+    throw markSplit(err);
+  }
   const first = r.requestIds[0];
   if (typeof r.text !== "string" || first === undefined) throw unexpected();
   const entries = toEntries(session.placeholders);

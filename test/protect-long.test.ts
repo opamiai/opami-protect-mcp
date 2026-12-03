@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +9,15 @@ import { MapStore } from "../src/map-store.js";
 import { MAX_CHARS_PER_REQUEST, longerThan } from "../src/protect-placeholders.js";
 import { protectFileOutput } from "../src/tools/protect-file.js";
 import { protectTextOutput } from "../src/tools/protect-text.js";
-import { runTool, SESSION_ERROR_MESSAGES } from "../src/tool-result.js";
+import {
+  CONNECTION_FAILED_TOOL_MESSAGE,
+  CONNECTION_NOT_OPENED_TOOL_MESSAGE,
+  runTool,
+  SESSION_ERROR_MESSAGES,
+  SPLIT_BILLING_SENTENCE,
+  SPLIT_CONNECTION_NOT_OPENED_TOOL_MESSAGE,
+  TIMEOUT_TOOL_MESSAGE,
+} from "../src/tool-result.js";
 import { connect } from "./helpers/connect.js";
 
 // Long texts and files (T-48): over MAX_CHARS_PER_REQUEST code points, protect goes through an SDK Session.
@@ -39,7 +49,19 @@ interface Recorded {
 }
 
 /** An API stand-in that answers each part with placeholders consistent with that part's own text. */
-function partAwareApi(opts: { failAt?: number; coverAll?: boolean } = {}) {
+type FailKind = "api" | "dropped" | "refused" | "hang";
+
+/** The installed SDK's default per-attempt timeout, read from its build. */
+function sdkTimeoutMs(): number {
+  const dist = readFileSync(createRequire(import.meta.url).resolve("opami-protect"), "utf8");
+  const m = /DEFAULT_TIMEOUT_MS\s*=\s*([0-9.e]+)/.exec(dist);
+  if (!m) throw new Error("DEFAULT_TIMEOUT_MS not found in the opami-protect build");
+  return Number(m[1]);
+}
+
+const BILLING = "This input was split into several API requests. Parts sent before this failure have already run and may have been billed; calling the tool again sends every part again.";
+
+function partAwareApi(opts: { failAt?: number; failKind?: FailKind; coverAll?: boolean } = {}) {
   const requests: Recorded[] = [];
   vi.stubGlobal(
     "fetch",
@@ -51,6 +73,20 @@ function partAwareApi(opts: { failAt?: number; coverAll?: boolean } = {}) {
       const n = requests.length;
       const json = (b: unknown, status = 200) =>
         new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+      const kind = opts.failKind ?? "api";
+      // Network failures apply from failAt on, so an SDK retry of a refused connection fails too.
+      if (opts.failAt !== undefined && kind !== "api" && n >= opts.failAt) {
+        if (kind === "dropped") throw new TypeError("fetch failed");
+        if (kind === "refused") {
+          throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) });
+        }
+        const signal = init?.signal;
+        return new Promise<Response>((_resolve, reject) => {
+          if (!signal) return;
+          if (signal.aborted) reject(signal.reason);
+          else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+      }
       if (opts.failAt === n) {
         return json({ error: { code: "insufficient_credit", message: "Not enough credit." }, request_id: `req_err_${n}` }, 402);
       }
@@ -125,6 +161,7 @@ beforeEach(async () => {
   dir = await fsp.mkdtemp(path.join(os.tmpdir(), "plong-"));
 });
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await fsp.rm(dir, { recursive: true, force: true });
@@ -187,9 +224,80 @@ describe("protect_file with a 60,000-character file", () => {
     const out = JSON.parse((res.content as { text: string }[])[0]!.text) as Record<string, unknown>;
     expect(out["code"]).toBe("insufficient_credit");
     expect(out["request_id"]).toBe("req_err_2");
+    expect(out["message"]).toBe("Not enough credit. " + BILLING);
+    expect(Object.keys(out).sort()).toEqual(["code", "message", "request_id"]); // no may_have_run
     expect(requests).toHaveLength(2); // stops at the failing part
     expect(store.size).toBe(0);
     for (const v of VALUES) expect(JSON.stringify(res)).not.toContain(v.text);
+  });
+
+  it("the same API error on a short single-call text has no billing sentence", async () => {
+    const requests = partAwareApi({ failAt: 1 });
+    const store = new MapStore();
+    const { client } = await connect({ store });
+    const res = await client.callTool({ name: "protect_text", arguments: { text: "Ana Silva wrote." } });
+    expect(res.isError).toBe(true);
+    const out = JSON.parse((res.content as { text: string }[])[0]!.text) as Record<string, unknown>;
+    expect(out).toEqual({ message: "Not enough credit.", code: "insufficient_credit", request_id: "req_err_1" });
+    expect(requests).toHaveLength(1);
+    expect(store.size).toBe(0);
+  });
+
+  it("a dropped connection on part 2 may have run, with the billed-parts sentence, and stores nothing", async () => {
+    await fsp.writeFile(path.join(dir, "long.txt"), longText());
+    const requests = partAwareApi({ failAt: 2, failKind: "dropped" });
+    const store = new MapStore();
+    const { client } = await connect({ store }, { roots: [dir] });
+    const res = await client.callTool({ name: "protect_file", arguments: { path: path.join(dir, "long.txt") } });
+    expect(res.isError).toBe(true);
+    expect(JSON.parse((res.content as { text: string }[])[0]!.text)).toEqual({
+      message: CONNECTION_FAILED_TOOL_MESSAGE + " " + BILLING,
+      code: "api_connection_failed",
+      may_have_run: true,
+    });
+    expect(requests).toHaveLength(2);
+    expect(store.size).toBe(0);
+    for (const v of VALUES) expect(JSON.stringify(res)).not.toContain(v.text);
+  });
+
+  it("a timeout on part 2 may have run, with the billed-parts sentence, and stores nothing", async () => {
+    await fsp.writeFile(path.join(dir, "long.txt"), longText());
+    const requests = partAwareApi({ failAt: 2, failKind: "hang" });
+    const store = new MapStore();
+    const { client } = await connect({ store }, { roots: [dir] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pending = client.callTool({ name: "protect_file", arguments: { path: path.join(dir, "long.txt") } }, undefined, {
+      timeout: 100 * sdkTimeoutMs(),
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    await vi.advanceTimersByTimeAsync(sdkTimeoutMs() + 1);
+    const res = await pending;
+    expect(res.isError).toBe(true);
+    expect(JSON.parse((res.content as { text: string }[])[0]!.text)).toEqual({
+      message: TIMEOUT_TOOL_MESSAGE + " " + BILLING,
+      code: "api_timeout",
+      may_have_run: true,
+    });
+    expect(requests).toHaveLength(2);
+    expect(store.size).toBe(0);
+  });
+
+  it("a refused connection on part 2 gives the split not-opened message with may_have_run true", async () => {
+    await fsp.writeFile(path.join(dir, "long.txt"), longText());
+    const requests = partAwareApi({ failAt: 2, failKind: "refused" });
+    const store = new MapStore();
+    const { client } = await connect({ store }, { roots: [dir] });
+    const res = await client.callTool({ name: "protect_file", arguments: { path: path.join(dir, "long.txt") } });
+    expect(res.isError).toBe(true);
+    const out = JSON.parse((res.content as { text: string }[])[0]!.text) as Record<string, unknown>;
+    expect(out).toEqual({
+      message: SPLIT_CONNECTION_NOT_OPENED_TOOL_MESSAGE,
+      code: "api_connection_failed",
+      may_have_run: true,
+    });
+    expect(out["message"]).not.toContain(BILLING);
+    expect(requests.length).toBeGreaterThanOrEqual(2);
+    expect(store.size).toBe(0);
   });
 
   it("no safe border between parts is a session_error tool error with no text", async () => {
@@ -220,7 +328,10 @@ describe("protect_text with a long text", () => {
     for (const r of requests) expect(r.body["exclude"]).toEqual(["contact.phone"]);
     expectNoMapSent(requests, TEXT);
     expect(sc.placeholders).toEqual(store.get(sc.map_id));
-    for (const p of sc.placeholders) expect(Object.keys(p).sort()).toEqual(["entity_id", "placeholder", "text", "type"]);
+    for (const p of sc.placeholders) {
+      expect(Object.keys(p).sort()).toEqual(["entity_id", "placeholder", "text", "type"]);
+      expect(p.entity_id).toBe(p.placeholder); // split input: entity_id is the entry's own placeholder
+    }
     const r = await client.callTool({ name: "restore_text", arguments: { text: sc.placeholder_text, map_id: sc.map_id } });
     expect((r.structuredContent as any).restored_text).toBe(TEXT);
   });
@@ -277,5 +388,17 @@ describe("runTool and the session's fixed errors", () => {
     const s = JSON.stringify(res);
     expect(s).toContain("Internal error in opami-protect-mcp");
     expect(s).not.toContain("Ana Silva");
+  });
+});
+
+describe("the split-path messages", () => {
+  it("are fixed and leave the single-call constants alone", () => {
+    expect(SPLIT_BILLING_SENTENCE).toBe(BILLING);
+    expect(SPLIT_CONNECTION_NOT_OPENED_TOOL_MESSAGE).toBe(
+      "Could not connect to the Opami Protect API. This input was split into several API requests: the one that failed never reached the API, but parts sent before it have already run and may have been billed. Calling this tool again sends every part again.",
+    );
+    for (const m of [TIMEOUT_TOOL_MESSAGE, CONNECTION_FAILED_TOOL_MESSAGE, CONNECTION_NOT_OPENED_TOOL_MESSAGE]) {
+      expect(m).not.toContain("split");
+    }
   });
 });

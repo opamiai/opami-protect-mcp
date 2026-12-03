@@ -63,8 +63,9 @@ In placeholders mode, `protect_text` and `protect_file` split a text longer than
 
 - The overlap between parts is billed, about 1% of a long text. `usage` is the sum over the parts, `request_id` is the first part's, and `request_ids` lists every part's.
 - Labels are linked across parts by exact spelling, so "Ana Silva" and "Dr. Silva" in different parts can stay two labels.
-- Each call has its own map: two calls (for example two files) never share labels, and each `map_id` restores only its own text.
-- If a part fails, the call fails with that part's error and keeps no map. Parts sent before it were billed.
+- With `return_map: true`, each entry's `entity_id` for a split text is the entry's own placeholder, not an API entity id. So above 20,000 characters one placeholder is one entity, and the API's grouping of two spellings under one entity id is not available.
+- Each tool call uses one session, which is dropped when the call returns. Two calls (for example two files) never share labels, and each `map_id` restores only its own text. The merged map is kept in memory under that `map_id`, never written to disk and never sent.
+- If a part fails, the call fails with that part's error and keeps no map. The error message then says that parts sent before the failure have already run and may have been billed, and that calling the tool again sends every part again; `may_have_run` is `true` for a timeout or connection failure on a later part.
 
 ## Claude Code skill
 
