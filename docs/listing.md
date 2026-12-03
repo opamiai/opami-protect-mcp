@@ -46,11 +46,11 @@ Cursor, in `.cursor/mcp.json`:
 
 ## Per directory
 
-- **Glama:** claim the server through `glama.json` at the repo root (maintainer `aisohub`; check it is the right GitHub account before claiming). Glama takes the name, description and environment variables from the claim flow and the official MCP Registry.
-- **Smithery:** the repo has no `smithery.yaml`. Smithery's docs were not reachable when this was prepared, and other projects report that Smithery no longer reads `smithery.yaml` for local stdio servers. Check the current Smithery publishing docs and submit through its web form or CLI with the text above.
-- **mcp.so:** submit at https://mcp.so/submit. The repository URL is required. The paid option is not needed.
+- **Glama:** listed and claimed (3 Dec 2026), through `glama.json` at the repo root. The maintainer is `aisohub`; check it is the right GitHub account if the claim ever needs to be redone. Glama takes the name, description and environment variables from the claim flow and the official MCP Registry.
+- **Smithery:** Smithery is now Arcade. The server was requested through Arcade and is pending review (3 Dec 2026). The repo has no `smithery.yaml`.
+- **mcp.so:** a listing on mcp.so is paid and the server is not listed there: we chose not to pay for it (3 Dec 2026).
 - **PulseMCP:** direct submissions are paused. PulseMCP picks servers up from the official MCP Registry, where `io.github.opamiai/opami-protect-mcp` is already listed.
-- **Context7:** submit the repository URL. The README covers install, configuration and the four tools.
+- **Context7:** the repo is listed (3 Dec 2026).
 
 ## Tags
 
