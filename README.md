@@ -57,6 +57,30 @@ After adding it, the client lists four tools: `protect_text`, `protect_file`, `d
 - **`detect_pii`**: inputs `text` and optional `exclude`. Returns each detection's `text`, `type`, `start`, `end` (UTF-16 indices) and `entity_id`, plus usage. The detections include the real values.
 - **`restore_text`**: inputs `text` and `map_id`. Puts the real values back from the map the server kept. Runs locally, with no network call.
 
+## Claude Code skill
+
+This repo ships a skill that tells Claude Code when to call the four tools. Install it for your user:
+
+```bash
+mkdir -p ~/.claude/skills/opami-protect
+curl -fsSL https://raw.githubusercontent.com/opamiai/opami-protect-mcp/main/skills/opami-protect/SKILL.md \
+  -o ~/.claude/skills/opami-protect/SKILL.md
+```
+
+For one project only, use `.claude/skills/opami-protect/` in that project instead.
+
+## AGENTS.md snippet
+
+Add this to your `AGENTS.md` (or `CLAUDE.md`) so agents use the tools well:
+
+```markdown
+- For a file path that may hold private data, call `protect_file` so the content stays out of your context; for text you already hold, call `protect_text`.
+- Keep the `map_id` they return and pass it to `restore_text` to put the real values back. It runs locally, and maps are lost when the server restarts.
+- `detect_pii` returns the real values, so call it only when they are needed.
+- Use `exclude` for values to keep, and do not ask for `return_map` unless you need the map.
+- `output: "replace"` gives fake data, costs twice as much and cannot be restored.
+```
+
 ## Privacy
 
 - Text (and file text) is sent to the Opami Protect API, which keeps nothing.

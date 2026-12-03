@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EXPECTED, FORBIDDEN, hasEngineName } from "./helpers/listing-rules.js";
@@ -11,6 +11,8 @@ const TOOLS = ["protect_text", "protect_file", "detect_pii", "restore_text"];
 const server = JSON.parse(read("server.json")) as { description: string };
 const readme = read("README.md");
 const listing = read("docs/listing.md");
+const skillPath = "skills/opami-protect/SKILL.md";
+const skill = read(skillPath);
 const glamaText = read("glama.json");
 const smitheryPath = resolve(root, "smithery.yaml");
 const smithery = existsSync(smitheryPath) ? readFileSync(smitheryPath, "utf8") : null;
@@ -81,8 +83,46 @@ describe("README", () => {
   });
 });
 
+describe("SKILL.md", () => {
+  it("is the only file in its folder", () => {
+    expect(readdirSync(resolve(root, "skills/opami-protect"))).toEqual(["SKILL.md"]);
+  });
+  it("has name and a when-to-use description", () => {
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skill)?.[1] ?? "";
+    expect(fm).toMatch(/^name: opami-protect$/m);
+    const d = /^description: (.+)$/m.exec(fm)?.[1] ?? "";
+    for (const w of ["names", "emails", "phone numbers", "private data", "hide", "mask", "pseudonymise", "restore"]) expect(d, w).toContain(w);
+  });
+  it("names the tools and the key guidance", () => {
+    for (const w of [...TOOLS, "map_id", "exclude", "return_map", "500", "twice as much", "opami-protect"]) expect(skill, w).toContain(w);
+    expect(skill).toMatch(/cannot be restored/);
+    expect(skill).toMatch(/real values/);
+    expect(skill).toMatch(/locally/);
+  });
+});
+
+describe("README skill and AGENTS.md sections", () => {
+  it("has the skill section with one bash block", () => {
+    expect(readme).toContain("## Claude Code skill");
+    const b = fenced(readme, "bash");
+    expect(b).toHaveLength(1);
+    expect(b[0]).toContain("https://raw.githubusercontent.com/opamiai/opami-protect-mcp/main/skills/opami-protect/SKILL.md");
+    expect(b[0]).toContain("~/.claude/skills/opami-protect/");
+    expect(readme).toContain(".claude/skills/");
+  });
+  it("has the AGENTS.md snippet with 4 to 6 bullets naming every tool", () => {
+    expect(readme).toContain("## AGENTS.md snippet");
+    const b = fenced(readme, "markdown");
+    expect(b).toHaveLength(1);
+    const bullets = b[0]!.split("\n").filter((l) => l.startsWith("- "));
+    expect(bullets.length).toBeGreaterThanOrEqual(4);
+    expect(bullets.length).toBeLessThanOrEqual(6);
+    for (const w of [...TOOLS, "map_id"]) expect(b[0], w).toContain(w);
+  });
+});
+
 describe("new files pass the word checks", () => {
-  const files: [string, string][] = [["glama.json", glamaText], ["docs/listing.md", listing]];
+  const files: [string, string][] = [["glama.json", glamaText], ["docs/listing.md", listing], [skillPath, skill]];
   if (smithery !== null) files.push(["smithery.yaml", smithery]);
   for (const [name, text] of files) {
     it(`${name} names no engine`, () => {
