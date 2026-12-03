@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/opami-protect-mcp)](https://www.npmjs.com/package/opami-protect-mcp)
 
-An MCP server that lets Claude Code, Cursor, Codex and other MCP clients use Opami Protect to hide private and sensitive data in text and local text files. It runs locally over stdio.
+An MCP server that lets Claude Code, Cursor, Codex and other MCP clients use Opami Protect to hide private and sensitive data in text and local text files. It runs locally over stdio. Source: https://github.com/opamiai/opami-protect-mcp
 
 ## Before you start
 

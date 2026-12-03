@@ -1,24 +1,14 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readReadmeConfigs } from "./helpers/readme-configs.js";
+import { EXPECTED, FORBIDDEN, hasEngineName } from "./helpers/listing-rules.js";
 
 const root = resolve(import.meta.dirname, "..");
 const readme = readFileSync(resolve(root, "README.md"), "utf8");
 const license = readFileSync(resolve(root, "LICENSE"), "utf8");
 const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as { license: string };
 
-const ENGINE_SHA = "e3ade69c134ba52645ccbf4355e80bfc9190738b06f90f0997aeea6b9845fd23";
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-function hasEngineName(text: string): boolean {
-  const tokens = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  return tokens.some((t) => sha(t) === ENGINE_SHA || sha(t.slice(0, 4)) === ENGINE_SHA);
-}
-
-const FORBIDDEN: RegExp[] = [/OPAMI_BASE_URL/, /\bbase[ _-]?url\b/i, /\bstaging\b/i, /OPAMI_MODEL/, /["']model["']\s*:/];
-
-const EXPECTED = { command: "npx", args: ["-y", "opami-protect-mcp"], env: { OPAMI_API_KEY: "YOUR_OPAMI_API_KEY" } };
 
 describe("README configs", () => {
   const configs = readReadmeConfigs(readme);
