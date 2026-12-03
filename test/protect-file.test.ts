@@ -148,8 +148,10 @@ describe("protect_file", () => {
       "placeholder_count",
       "placeholder_text",
       "request_id",
+      "request_ids",
       "usage",
     ]);
+    expect(t.outputSchema?.required ?? []).not.toContain("request_ids");
     for (const w of ["map_id", "restore_text", "1 MB", "Opami Protect API"]) expect(t.description).toContain(w);
   });
 

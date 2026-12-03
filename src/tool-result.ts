@@ -52,14 +52,14 @@ export function withRetryAfter(message: string, seconds: number): string {
 
 /**
  * The SDK Session's own fixed error messages (no text, no value in any of them). They become tool errors with
- * code `session_error` and the message as written. Any other RangeError stays an internal error.
+ * code `session_error` and the message as written. Any other RangeError stays an internal error. The server never
+ * passes a request key to the SDK, so the session's key-length RangeError cannot happen and is not listed.
  */
 export const SESSION_ERROR_MESSAGES: ReadonlySet<string> = new Set([
   "session: no safe border between parts",
   "session: the API placeholder text does not match its detections",
   "session: the API usage cost is not a decimal",
   "session: maxChars must be an integer from 1000 to 1000000",
-  "session: idempotencyKey must be 1 to 240 characters",
 ]);
 
 /**

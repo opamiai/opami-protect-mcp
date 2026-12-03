@@ -52,7 +52,7 @@ function partAwareApi(opts: { failAt?: number; coverAll?: boolean } = {}) {
       const json = (b: unknown, status = 200) =>
         new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
       if (opts.failAt === n) {
-        return json({ error: { code: "rate_limited", message: "Too many requests." }, request_id: `req_err_${n}` }, 429);
+        return json({ error: { code: "insufficient_credit", message: "Not enough credit." }, request_id: `req_err_${n}` }, 402);
       }
       const text = body["text"] as string;
       const usage = { characters: text.length, cost_eur: "0.00001000" };
@@ -185,9 +185,9 @@ describe("protect_file with a 60,000-character file", () => {
     expect(res.isError).toBe(true);
     expect(res.structuredContent).toBeUndefined();
     const out = JSON.parse((res.content as { text: string }[])[0]!.text) as Record<string, unknown>;
-    expect(out["code"]).toBe("rate_limited");
+    expect(out["code"]).toBe("insufficient_credit");
     expect(out["request_id"]).toBe("req_err_2");
-    expect(requests.length).toBeGreaterThanOrEqual(2);
+    expect(requests).toHaveLength(2); // stops at the failing part
     expect(store.size).toBe(0);
     for (const v of VALUES) expect(JSON.stringify(res)).not.toContain(v.text);
   });
