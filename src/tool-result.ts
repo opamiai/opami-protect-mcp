@@ -51,6 +51,18 @@ export function withRetryAfter(message: string, seconds: number): string {
 }
 
 /**
+ * The SDK Session's own fixed error messages (no text, no value in any of them). They become tool errors with
+ * code `session_error` and the message as written. Any other RangeError stays an internal error.
+ */
+export const SESSION_ERROR_MESSAGES: ReadonlySet<string> = new Set([
+  "session: no safe border between parts",
+  "session: the API placeholder text does not match its detections",
+  "session: the API usage cost is not a decimal",
+  "session: maxChars must be an integer from 1000 to 1000000",
+  "session: idempotencyKey must be 1 to 240 characters",
+]);
+
+/**
  * Runs a tool body and turns thrown errors into MCP tool errors. Never logs.
  *
  * Timeouts and connection failures get server-owned codes and messages that say whether the
@@ -80,6 +92,9 @@ export async function runTool(fn: () => Promise<CallToolResult> | CallToolResult
       return err.mayHaveRun === false
         ? fail(CONNECTION_NOT_OPENED_TOOL_MESSAGE, { code: "api_connection_failed", may_have_run: false })
         : fail(CONNECTION_FAILED_TOOL_MESSAGE, { code: "api_connection_failed", may_have_run: true });
+    }
+    if ((err instanceof OpamiProtectError || err instanceof RangeError) && SESSION_ERROR_MESSAGES.has(err.message)) {
+      return fail(err.message, { code: "session_error" });
     }
     if (err instanceof OpamiProtectError) return fail(err.message);
     return fail("Internal error in opami-protect-mcp");

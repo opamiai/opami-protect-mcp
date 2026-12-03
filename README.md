@@ -57,6 +57,15 @@ After adding it, the client lists four tools: `protect_text`, `protect_file`, `d
 - **`detect_pii`**: inputs `text` and optional `exclude`. Returns each detection's `text`, `type`, `start`, `end` (UTF-16 indices) and `entity_id`, plus usage. The detections include the real values.
 - **`restore_text`**: inputs `text` and `map_id`. Puts the real values back from the map the server kept. Runs locally, with no network call.
 
+## Long texts and files
+
+In placeholders mode, `protect_text` and `protect_file` split a text longer than 20,000 characters into overlapping parts, send one API request per part and return one placeholder text and one `map_id`. Shorter texts are sent in a single request.
+
+- The overlap between parts is billed, about 1% of a long text. `usage` is the sum over the parts, `request_id` is the first part's, and `request_ids` lists every part's.
+- Labels are linked across parts by exact spelling, so "Ana Silva" and "Dr. Silva" in different parts can stay two labels.
+- Each call has its own map: two calls (for example two files) never share labels, and each `map_id` restores only its own text.
+- If a part fails, the call fails with that part's error and keeps no map. Parts sent before it were billed.
+
 ## Claude Code skill
 
 This repo ships a skill that tells Claude Code when to call the four tools. Install it for your user:
@@ -85,12 +94,12 @@ Add this to your `AGENTS.md` (or `CLAUDE.md`) so agents use the tools well:
 
 - Text (and file text) is sent to the Opami Protect API, which keeps nothing.
 - Placeholders are pseudonymisation, not anonymisation: they can be reversed.
-- The placeholder map (the real values) stays in the server's memory for the session and is never written to disk. It is returned to the agent only when `return_map` is true. A restart drops every map.
+- The placeholder map (the real values) stays in the server's memory for the session and is never written to disk. It is returned to the agent only when `return_map` is true. A restart drops every map. The map is never sent to the API, including for long texts split into parts.
 - The server logs no text, detections, placeholders or keys, and sends no telemetry.
 
 ## Errors
 
-Failures come back as tool errors with the API error code, message, request id and, when there is one, the time to wait before retrying.
+Failures come back as tool errors with the API error code, message, request id and, when there is one, the time to wait before retrying. When the parts of a long text cannot be joined safely, the code is `session_error`.
 
 ## Links and licence
 

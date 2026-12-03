@@ -6,7 +6,7 @@ import type { MapStore } from "../map-store.js";
 import { protectPlaceholders } from "../protect-placeholders.js";
 import { ok, runTool } from "../tool-result.js";
 import { openWorkspaceFile } from "../workspace.js";
-import { protectTextInput } from "./protect-text.js";
+import { LONG_TEXT_NOTE, protectTextInput } from "./protect-text.js";
 
 export const protectFileInput = {
   path: z
@@ -24,6 +24,10 @@ export const protectFileOutput = z.object({
   placeholder_count: z.number(),
   usage: z.object({ characters: z.number(), cost_eur: z.string() }),
   request_id: z.string(),
+  request_ids: z
+    .array(z.string())
+    .optional()
+    .describe("Only when the text was split: one request id per part, in order. request_id is the first."),
 });
 
 export type ProtectFileOutput = z.infer<typeof protectFileOutput>;
@@ -36,7 +40,8 @@ const DESCRIPTION =
   "This is pseudonymisation, and it can be reversed: the server keeps the placeholder map in its own memory for this session, and restore_text with that map_id puts the real values back. " +
   "The real values stay in the server: protect_file has no return_map, so they and the map are never in the result. " +
   "Text files of up to 1 MB only; PDF, DOCX and other binary files are refused. " +
-  "Files outside the workspace folders are refused, including through symlinks.";
+  "Files outside the workspace folders are refused, including through symlinks. " +
+  LONG_TEXT_NOTE.replace("Placeholders mode splits a text", "It splits a file");
 
 export function registerProtectFile(
   server: McpServer,
@@ -62,6 +67,7 @@ export function registerProtectFile(
             placeholder_count: r.placeholder_count,
             usage: r.usage,
             request_id: r.request_id,
+            ...(r.request_ids.length > 1 && { request_ids: r.request_ids }),
           });
         } finally {
           await handle.close().catch(() => undefined);
