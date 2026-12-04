@@ -9,11 +9,11 @@ Shared text for directory submissions. Paste from here.
 
 ## Short description
 
-Hide private and sensitive data in text and local text files with Opami Protect pseudonymisation.
+PII detection and redaction for text and local files, with reversible Opami Protect placeholders.
 
 ## Longer description
 
-Opami Protect MCP lets Claude Code, Cursor, Codex and other MCP clients hide private and sensitive data in text and local text files. It runs on your machine as a local process over stdio, started with `npx -y opami-protect-mcp`. The text is sent to the Opami Protect API, which keeps nothing. Names, emails and other private details come back as placeholders such as `[PERSON_1]`. The server keeps the placeholder map in memory for the session, so it can put the real values back locally.
+Opami Protect MCP is an MCP server for PII detection and redaction that lets Claude Code, Cursor, Codex and other MCP clients hide private and sensitive data in text and local text files. It runs on your machine as a local process over stdio, started with `npx -y opami-protect-mcp`. The text is sent to the Opami Protect API, which keeps nothing. Names, emails and other private details come back as placeholders such as `[PERSON_1]`. The server keeps the placeholder map in memory for the session, so it can put the real values back locally.
 
 ## Tools
 
@@ -54,4 +54,51 @@ Cursor, in `.cursor/mcp.json`:
 
 ## Tags
 
-`privacy`, `pii`, `pseudonymisation`, `security`
+`privacy`, `pii`, `pseudonymisation`, `security`, `pii-redaction`, `redaction`, `data-masking`
+
+## Fields each directory asks for
+
+Checked on 4 Dec 2026. Anything not seen on the live site says "not confirmed". Paste the values from the sections above.
+
+### MCP Registry
+
+- Checked: https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json and https://registry.modelcontextprotocol.io/v0/servers?search=opami-protect-mcp (4 Dec 2026).
+- Fields asked: `name`, `description` (at most 100 characters) and `version` are required; `title`, `repository`, `packages`, `websiteUrl` and `icons` are optional. For an npm package, `package.json` must have `mcpName` equal to `name`.
+- Values: the repo's `server.json`. `name` is `io.github.opamiai/opami-protect-mcp`, `description` is the Short description, `title` is `Opami Protect`, and the one package is `opami-protect-mcp` on npm over stdio with the required secret `OPAMI_API_KEY`.
+- Finding: the live entry (0.1.0, published 2 Dec 2026) still has the old description. The new one reaches the Registry, and Glama and PulseMCP through it, only with the next published version. `websiteUrl` and `icons` are not set.
+
+### Glama
+
+- Checked: https://glama.ai/mcp/servers and https://glama.ai/mcp/servers/opamiai/opami-protect-mcp (4 Dec 2026).
+- Fields asked by the Add Server form: not confirmed (the form could not be read).
+- The live listing shows: name, categories (Agent Security, Security), language TypeScript, hosting Local, install steps for Claude Code, Cursor and Codex, the four tools, licence MIT, and a tool quality score. Values: Name, Short description, Tools and Install above; licence MIT.
+- Ownership comes from `glama.json` (`maintainers`), already in the repo.
+- Finding: the listing has a "Deploy Server" button. Whether Glama needs a Dockerfile for it: not confirmed. The repo has no Dockerfile; none is built here.
+
+### LobeHub
+
+- Checked: https://lobehub.com/mcp (4 Dec 2026). https://lobehub.com/mcp/submit returns 404; "Publish your server" leads to a sign-in page, and the page says publishing uses a LobeHub login and its official command line tool.
+- Fields asked: not confirmed (behind sign-in).
+- Whether the server is already listed: not confirmed.
+- Values to have ready: Name, Short description, Longer description, Tools, Install, Links and Tags above; licence MIT.
+- Finding: publishing needs a LobeHub account.
+
+### omri374/awesome-pii
+
+- Checked: https://github.com/omri374/awesome-pii (4 Dec 2026). The repo has no contributing guide and no pull request template.
+- Format: a pull request adding one line under `## Tools`, `### Text`, in the form `*  [Name](URL): one-line description`.
+- Value to paste:
+
+  `*  [Opami Protect MCP](https://github.com/opamiai/opami-protect-mcp): MCP server for PII detection and redaction (pseudonymisation with placeholders) in Claude Code, Cursor, Codex and other MCP clients.`
+
+### GitHub topics
+
+At most 20. Set these 17:
+
+`ai`, `gdpr`, `llm`, `mcp`, `mcp-server`, `pii`, `privacy`, `pii-detection`, `pii-redaction`, `pseudonymisation`, `redaction`, `security`, `data-masking`, `pseudonymization`, `model-context-protocol`, `claude-code`, `presidio-alternative`
+
+On 4 Dec 2026 the repo has the first 12; the last 5 are still to add.
+
+### GitHub About text
+
+MCP server for PII detection and redaction in Claude Code, Cursor, Codex and other MCP clients, with reversible Opami Protect placeholders.

@@ -2,7 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/opami-protect-mcp)](https://www.npmjs.com/package/opami-protect-mcp)
 
-An MCP server that lets Claude Code, Cursor, Codex and other MCP clients use Opami Protect to hide private and sensitive data in text and local text files. It runs locally over stdio. Source: https://github.com/opamiai/opami-protect-mcp
+An MCP server for PII detection and redaction (pseudonymisation with placeholders) for Claude Code, Cursor, Codex and other MCP clients, using Opami Protect. Source: https://github.com/opamiai/opami-protect-mcp
+
+Install: run `npx -y opami-protect-mcp` with `OPAMI_API_KEY` set to your key; the configs for each client are below. It adds four tools: `protect_text`, `protect_file`, `detect_pii` and `restore_text`. It runs locally over stdio and hides names, emails and other private data in text and local text files behind placeholders such as `[PERSON_1]`, which it can put back locally.
 
 ## Before you start
 
