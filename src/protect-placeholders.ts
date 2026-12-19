@@ -1,4 +1,6 @@
 import type { OpamiProtect, Placeholder } from "opami-protect";
+import { assertTableFits, type ConversationStore } from "./conversations.js";
+import type { LabelChannel, LabelTable } from "./labels-transport.js";
 import type { MapStore } from "./map-store.js";
 import { markSplit, ToolError } from "./tool-result.js";
 
@@ -41,8 +43,10 @@ export async function protectPlaceholders(
   store: MapStore,
   text: string,
   exclude?: string[],
+  labels?: LabelContext,
 ) {
   const options = exclude ? { exclude } : {};
+  if (labels) return protectWithLabels(labels, store, text, options);
   if (!longerThan(text, MAX_CHARS_PER_REQUEST)) {
     const r = await client.protect(text, options);
     if (typeof r.text !== "string" || !Array.isArray(r.placeholders)) throw unexpected();
@@ -76,4 +80,115 @@ export async function protectPlaceholders(
     request_id: first,
     request_ids: r.requestIds,
   };
+}
+
+/** What a call with a `conversation` needs: its id, the table store and a way to build a labelled SDK client. */
+export interface LabelContext {
+  readonly id: string;
+  readonly conversations: ConversationStore;
+  readonly getLabelClient: (channel: LabelChannel) => OpamiProtect;
+}
+
+/** Splits `text` into pieces of at most `max` code points, cutting at a blank line, a line break or a space when one is near. */
+export function splitForLabels(text: string, max: number = MAX_CHARS_PER_REQUEST): string[] {
+  if (!longerThan(text, max)) return [text];
+  const parts: string[] = [];
+  let pos = 0;
+  while (pos < text.length) {
+    let end = pos;
+    for (let n = 0; end < text.length && n < max; n++) {
+      const c = text.charCodeAt(end);
+      const d = end + 1 < text.length ? text.charCodeAt(end + 1) : 0;
+      end += c >= 0xd800 && c <= 0xdbff && d >= 0xdc00 && d <= 0xdfff ? 2 : 1;
+    }
+    if (end < text.length) {
+      const min = pos + Math.floor((end - pos) * 0.8);
+      for (const sep of ["\n\n", "\n", " "]) {
+        const at = text.lastIndexOf(sep, end - sep.length);
+        if (at >= min) {
+          end = at + sep.length;
+          break;
+        }
+      }
+    }
+    parts.push(text.slice(pos, end));
+    pos = end;
+  }
+  return parts;
+}
+
+/** Adds decimal strings such as "0.00001800" without rounding. */
+function sumDecimals(values: readonly string[]): string {
+  const places = Math.max(0, ...values.map((v) => (v.split(".")[1] ?? "").length));
+  let total = 0n;
+  for (const v of values) {
+    const [whole = "0", frac = ""] = v.split(".");
+    total += BigInt(whole + frac.padEnd(places, "0"));
+  }
+  const digits = total.toString().padStart(places + 1, "0");
+  return places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
+}
+
+/**
+ * Placeholders mode with a conversation's label table. The table goes out with each part, in order, and the
+ * answer's table goes out with the next one; the new table is kept only when every part succeeded, so a failed
+ * call can be repeated. The API links labels across parts through the table, so no SDK Session is used here.
+ * Calls on one conversation run one after another. The table never leaves memory except to the API.
+ */
+async function protectWithLabels(
+  labels: LabelContext,
+  store: MapStore,
+  text: string,
+  options: { exclude?: string[] },
+) {
+  return labels.conversations.run(labels.id, async () => {
+    let table: LabelTable = labels.conversations.get(labels.id) ?? { entries: [] };
+    assertTableFits(labels.id, table);
+    const channel: LabelChannel = { send: table, received: undefined };
+    const client = labels.getLabelClient(channel);
+    const pieces = splitForLabels(text);
+    const out: string[] = [];
+    const entries: ReturnType<typeof toEntries> = [];
+    const seen = new Set<string>();
+    const costs: string[] = [];
+    const requestIds: string[] = [];
+    let characters = 0;
+    for (const piece of pieces) {
+      if (pieces.length > 1 && piece.trim() === "") {
+        out.push(piece);
+        continue;
+      }
+      channel.send = table;
+      channel.received = undefined;
+      let r: Awaited<ReturnType<OpamiProtect["protect"]>>;
+      try {
+        r = await client.protect(piece, options);
+      } catch (err) {
+        throw pieces.length > 1 ? markSplit(err) : err;
+      }
+      if (typeof r.text !== "string" || !Array.isArray(r.placeholders) || !channel.received) throw unexpected();
+      table = channel.received;
+      out.push(r.text);
+      for (const e of toEntries(r.placeholders)) {
+        if (seen.has(e.placeholder)) continue;
+        seen.add(e.placeholder);
+        entries.push(e);
+      }
+      costs.push(r.usage.costEur);
+      characters += r.usage.characters;
+      requestIds.push(r.requestId);
+    }
+    const first = requestIds[0];
+    if (first === undefined) throw unexpected();
+    labels.conversations.set(labels.id, table);
+    return {
+      placeholder_text: out.join(""),
+      map_id: store.put(entries),
+      placeholder_count: entries.length,
+      entries,
+      usage: { characters, cost_eur: sumDecimals(costs) },
+      request_id: first,
+      request_ids: requestIds,
+    };
+  });
 }

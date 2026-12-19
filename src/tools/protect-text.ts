@@ -1,9 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { OpamiProtect } from "opami-protect";
 import { z } from "zod";
+import { conversationField, type LabelDeps } from "../conversations.js";
 import type { MapStore } from "../map-store.js";
 import { protectPlaceholders } from "../protect-placeholders.js";
-import { fail, ok, runTool } from "../tool-result.js";
+import { fail, ok, runTool, ToolError } from "../tool-result.js";
 
 export const protectTextInput = {
   text: z.string().min(1).describe("The text to protect. Must not be empty."),
@@ -16,6 +17,11 @@ export const protectTextInput = {
     .enum(["placeholders", "replace"])
     .optional()
     .describe('"placeholders" (default) or "replace" (fake data in 7 languages, costs 2x, cannot be restored).'),
+  conversation: conversationField
+    .optional()
+    .describe(
+      "A short id you choose, such as a chat or task id. Calls with the same id give the same person the same label. Placeholders mode only.",
+    ),
   return_map: z
     .boolean()
     .optional()
@@ -55,6 +61,12 @@ export const LONG_TEXT_NOTE =
   'across parts by exact spelling, so "Ana Silva" and "Dr. Silva" in different parts can stay two labels. If a later ' +
   "part fails, earlier parts have already run and may have been billed; calling again sends every part again.";
 
+/** Shared by protect_text and protect_file. */
+export const CONVERSATION_NOTE =
+  "With conversation, the server keeps a label table for that id in its own memory (at most 200 conversations, " +
+  "dropped after 2 hours without use, never written to disk), so the same person keeps the same label in later calls, " +
+  "and restore_text with the same conversation puts the real values back. The table is sent to the API with each text, which keeps nothing.";
+
 /** protect_text only (protect_file has no return_map). */
 const RETURN_MAP_SPLIT_NOTE =
   " For a split text, return_map gives each entry's own placeholder as its entity_id, not an API entity id, so one " +
@@ -68,12 +80,15 @@ const DESCRIPTION =
   "stay in the server and out of the result unless return_map is true. output: \"replace\" swaps in fake data instead; it " +
   "works in 7 languages, costs twice as much and cannot be restored. " +
   LONG_TEXT_NOTE +
-  RETURN_MAP_SPLIT_NOTE;
+  RETURN_MAP_SPLIT_NOTE +
+  " " +
+  CONVERSATION_NOTE;
 
 export function registerProtectText(
   server: McpServer,
   store: MapStore,
   getClient: () => OpamiProtect,
+  labels?: LabelDeps,
 ): void {
   server.registerTool(
     "protect_text",
@@ -82,8 +97,11 @@ export function registerProtectText(
       inputSchema: protectTextInput,
       outputSchema: protectTextOutput,
     },
-    ({ text, exclude, output, return_map }) =>
+    ({ text, exclude, output, return_map, conversation }) =>
       runTool(async () => {
+        if (conversation !== undefined && output === "replace") {
+          throw new ToolError("invalid_arguments", `conversation works only with output "placeholders" (conversation "${conversation}").`);
+        }
         const client = getClient();
         if (output === "replace") {
           const r = await client.detect({ text, ...(exclude && { exclude }), output: "replace" });
@@ -96,7 +114,7 @@ export function registerProtectText(
             request_id: r.requestId,
           });
         }
-        const r = await protectPlaceholders(client, store, text, exclude);
+        const r = await protectPlaceholders(client, store, text, exclude, conversation !== undefined && labels ? { id: conversation, ...labels } : undefined);
         return ok(protectTextOutput, {
           output: "placeholders",
           placeholder_text: r.placeholder_text,

@@ -141,7 +141,7 @@ describe("protect_file", () => {
   it("8. tools/list entry", async () => {
     const c = await setup();
     const t = (await c.client.listTools()).tools.find((x) => x.name === "protect_file")!;
-    expect(Object.keys(t.inputSchema.properties ?? {}).sort()).toEqual(["exclude", "path"]);
+    expect(Object.keys(t.inputSchema.properties ?? {}).sort()).toEqual(["conversation", "exclude", "path"]);
     expect(t.inputSchema.required).toEqual(["path"]);
     expect(Object.keys((t.outputSchema?.properties ?? {}) as object).sort()).toEqual([
       "map_id",

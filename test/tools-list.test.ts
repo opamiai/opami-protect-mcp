@@ -4,10 +4,10 @@ import { connect } from "./helpers/connect.js";
 const NAMES = ["detect_pii", "protect_file", "protect_text", "restore_text"];
 
 const INPUTS: Record<string, { props: string[]; required: string[] }> = {
-  protect_text: { props: ["text", "exclude", "output", "return_map"], required: ["text"] },
-  protect_file: { props: ["path", "exclude"], required: ["path"] },
+  protect_text: { props: ["text", "exclude", "output", "conversation", "return_map"], required: ["text"] },
+  protect_file: { props: ["path", "exclude", "conversation"], required: ["path"] },
   detect_pii: { props: ["text", "exclude"], required: ["text"] },
-  restore_text: { props: ["text", "map_id"], required: ["map_id", "text"] },
+  restore_text: { props: ["text", "map_id", "conversation"], required: ["text"] },
 };
 
 const OUTPUTS: Record<string, { props: string[]; required: string[] }> = {

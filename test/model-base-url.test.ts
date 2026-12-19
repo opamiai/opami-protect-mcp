@@ -135,6 +135,8 @@ describe("static scan of src", () => {
     for (const f of await listTs(SRC)) found.push(...matchesIn(f, await fsp.readFile(f, "utf8"), /\bnew\s+OpamiProtect\s*\(\s*([^)\s])?/g));
     expect(found.length).toBeGreaterThanOrEqual(1);
     for (const m of found) {
+      // The labels shim passes `labels` through the SDK's fetch option; no base URL, model or key literal (checked below).
+      if (path.basename(m.file) === "labels-transport.ts" && path.dirname(m.file) === SRC) continue;
       expect(path.basename(m.file) === "sdk-client.ts" && path.dirname(m.file) === SRC, `${m.where}: ${m.match}`).toBe(true);
       expect(m.arg, `${m.where}: ${m.match}`).toBeUndefined();
     }

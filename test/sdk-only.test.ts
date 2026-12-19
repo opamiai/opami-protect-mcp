@@ -90,6 +90,21 @@ const FORBIDDEN: Record<string, RegExp> = {
   "response handling": /\.\s*(?:status|statusText|headers)\b/g,
 };
 
+/**
+ * The one file that may touch the request: it passes `labels` through the SDK's own `fetch` option until the SDK
+ * has a `labels` option. Rules it may break are listed here; every other rule, and every other file, stays strict.
+ */
+const LABELS_SHIM = "src/labels-transport.ts";
+const SHIM_MAY_BREAK = new Set([
+  "fetch member",
+  "fetch key",
+  "fetch as value",
+  "http object",
+  "Idempotency-Key header",
+  "maxRetries",
+  "response handling",
+]);
+
 describe("static scan of src", () => {
   let views: View[];
   beforeEach(async () => {
@@ -115,7 +130,8 @@ describe("static scan of src", () => {
 
   for (const [name, re] of Object.entries(FORBIDDEN)) {
     it(`no ${name}`, () => {
-      expect(findAll(views, re)).toEqual([]);
+      const rest = SHIM_MAY_BREAK.has(name) ? views.filter((v) => v.rel !== LABELS_SHIM) : views;
+      expect(findAll(rest, re)).toEqual([]);
     });
   }
 
@@ -132,10 +148,19 @@ describe("static scan of src", () => {
     expect(hits).toEqual([]);
   });
 
+  it("labels shim: no API host, path or network module, and nothing else may build a client", () => {
+    const shim = views.find((v) => v.rel === LABELS_SHIM);
+    expect(shim).toBeDefined();
+    const others = views.filter((v) => v.rel !== LABELS_SHIM);
+    for (const re of [/\bglobalThis\s*\.\s*fetch\b/g, /\bheaders\s*\.\s*delete\b/g]) expect(findAll(others, re)).toEqual([]);
+    expect([...shim!.code.matchAll(/\bnew\s+OpamiProtect\s*\(/g)]).toHaveLength(1);
+  });
+
   it("builds new OpamiProtect() exactly once, with no arguments, in src/sdk-client.ts", () => {
     const re = /\bnew\s+OpamiProtect\s*\(/g;
     const found: { rel: string; rest: string }[] = [];
     for (const v of views) {
+      if (v.rel === LABELS_SHIM) continue;
       for (const m of v.code.matchAll(re)) found.push({ rel: v.rel, rest: v.code.slice(m.index + m[0].length) });
     }
     expect(found).toHaveLength(1);
