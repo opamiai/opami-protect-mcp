@@ -36,7 +36,8 @@ describe("restore_text", () => {
   it("lists with schemas and annotations", async () => {
     const { client } = await connect();
     const tool = (await client.listTools()).tools.find((t) => t.name === "restore_text")!;
-    expect(tool.inputSchema.required).toEqual(expect.arrayContaining(["text", "map_id"]));
+    expect(tool.inputSchema.required).toEqual(["text"]);
+    expect(Object.keys(tool.inputSchema.properties ?? {}).sort()).toEqual(["conversation", "map_id", "text"]);
     expect(tool.outputSchema?.required).toEqual(
       expect.arrayContaining(["restored_text", "restored_count", "not_found_count"]),
     );

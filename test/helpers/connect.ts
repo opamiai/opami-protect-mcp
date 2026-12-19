@@ -3,6 +3,7 @@ import { ListRootsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { OpamiProtect } from "opami-protect";
+import { createLabelClient } from "../../src/labels-transport.js";
 import { createServer, type ServerDeps } from "../../src/server.js";
 
 /** Links an MCP Client to createServer(deps) over an in-memory pair. */
@@ -14,7 +15,9 @@ export async function connect(
   const server =
     opts.client === "env"
       ? createServer(deps)
-      : createServer({ getClient: ((sdk) => () => sdk)(new OpamiProtect({ apiKey: "opk_test" })), ...deps });
+      : createServer({ getClient: ((sdk) => () => sdk)(new OpamiProtect({ apiKey: "opk_test" })),
+        getLabelClient: (channel) => createLabelClient(channel, "opk_test"),
+        ...deps });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const roots = opts.roots;
   const client = new Client(

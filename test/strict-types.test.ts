@@ -17,11 +17,13 @@ expectTypeOf<z.infer<z.ZodObject<typeof protectTextInput>>>().toEqualTypeOf<{
   text: string;
   exclude?: string[] | undefined;
   output?: "placeholders" | "replace" | undefined;
+  conversation?: string | undefined;
   return_map?: boolean | undefined;
 }>();
 expectTypeOf<z.infer<z.ZodObject<typeof protectFileInput>>>().toEqualTypeOf<{
   path: string;
   exclude?: string[] | undefined;
+  conversation?: string | undefined;
 }>();
 expectTypeOf<z.infer<z.ZodObject<typeof detectPiiInput>>>().toEqualTypeOf<{
   text: string;
@@ -29,7 +31,8 @@ expectTypeOf<z.infer<z.ZodObject<typeof detectPiiInput>>>().toEqualTypeOf<{
 }>();
 expectTypeOf<z.infer<z.ZodObject<typeof restoreTextInput>>>().toEqualTypeOf<{
   text: string;
-  map_id: string;
+  map_id?: string | undefined;
+  conversation?: string | undefined;
 }>();
 
 const usage = { characters: 1, cost_eur: "0.001" };

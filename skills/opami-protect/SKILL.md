@@ -16,6 +16,7 @@ Use the `opami-protect` MCP server to hide private data before you read, quote o
 
 ## Rules
 
+- To keep the same person under the same label across calls, pass the same `conversation` (a short id you choose) to `protect_text` or `protect_file`, and to `restore_text` instead of a `map_id`. The label table stays in the server for 2 hours without use.
 - Keep the `map_id` from every `protect_text` or `protect_file` call. Maps live only for the server session (at most 500, oldest dropped first) and are lost on restart.
 - Work with the placeholder text, and call `restore_text` only when the real values are needed in the final result.
 - `output: "replace"` returns fake data instead of placeholders. It costs twice as much and cannot be restored, so use it only when asked.

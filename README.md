@@ -69,6 +69,18 @@ In placeholders mode, `protect_text` and `protect_file` split a text longer than
 - Each tool call uses one session, which is dropped when the call returns. Two calls (for example two files) never share labels, and each `map_id` restores only its own text. The merged map is kept in memory under that `map_id`, never written to disk and never sent.
 - If a part fails, the call fails with that part's error and keeps no map. The error message then says that parts sent before the failure have already run and may have been billed, and that calling the tool again sends every part again; `may_have_run` is `true` for a timeout or connection failure on a later part.
 
+## Same label across calls
+
+Without help, placeholder numbers restart in every call: `[PERSON_1]` in one call is not `[PERSON_1]` in the next. Give `protect_text` and `protect_file` the same `conversation` (a short id you choose, such as a chat or task id: 1 to 64 characters from letters, digits and `. _ : @ -`) and the same person keeps the same label in every call. Pass the same `conversation` to `restore_text` instead of a `map_id` to put the real values back.
+
+- The server keeps one label table per conversation in memory, sends it to the API with each text and keeps the table that comes back. The API stores nothing. Billing does not change: only the characters of the text are billed.
+- At most 200 conversations are kept, the least recently used first out. A conversation is dropped after 2 hours without use, and a restart drops all of them. Tables are never written to disk or logged.
+- It works with `output: "placeholders"` only. A table holds up to 5,000 entries; a full table is refused with `conversation_full`, and the fix is a new id.
+- A long text or file is split at line breaks and the table goes through the parts in order, so no overlap is billed and no session is used. `map_id` still comes back and still restores that call alone.
+- The store lives in the server process and is keyed only by the conversation id, so any caller of that same process that knows the id can restore the real values with `restore_text`. With the stdio transport there is one client per process, so this is your own data. If you run the server for several clients over a shared transport, do not share one process between people. Use ids that are hard to guess.
+- Calls on one conversation run one after another. Without `conversation`, nothing changes.
+- `restore_text` takes either `map_id` or `conversation`. Per placeholder it puts back the first entry of the table, and placeholders that are not in the table stay as written.
+
 ## Claude Code skill
 
 This repo ships a skill that tells Claude Code when to call the four tools. Install it for your user:
@@ -98,6 +110,7 @@ Add this to your `AGENTS.md` (or `CLAUDE.md`) so agents use the tools well:
 - Text (and file text) is sent to the Opami Protect API, which keeps nothing.
 - Placeholders are pseudonymisation, not anonymisation: they can be reversed.
 - The placeholder map (the real values) stays in the server's memory for the session and is never written to disk. It is returned to the agent only when `return_map` is true. A restart drops every map. The map is never sent to the API, including for long texts split into parts.
+- A conversation's label table holds real values too: it stays in the server's memory (see above), goes only to the API with your text, and is never in a tool result, log or error message. Errors name the conversation id only.
 - The server logs no text, detections, placeholders or keys, and sends no telemetry.
 
 ## Errors
