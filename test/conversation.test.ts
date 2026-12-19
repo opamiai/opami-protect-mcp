@@ -148,6 +148,57 @@ describe("conversation: protect_text", () => {
   });
 });
 
+describe("conversation: robustness", () => {
+  it("accepts a returned table without entries as an empty table", async () => {
+    api = mockApi([{ body: { ...first, labels: { language: "en" } } }, { body: first }]);
+    const { client } = await connect();
+    const a = await protect(client, { text: "Marta Silva asked for a refund.", conversation: "c" });
+    expect(a.isError).toBeFalsy();
+    await protect(client, { text: "again", conversation: "c" });
+    expect(api.requests[1]!.body).toMatchObject({ labels: { language: "en", entries: [] } });
+  });
+
+  it("an API error with a table in the request shows none of the table or text", async () => {
+    api = mockApi([{ body: first }, { status: 400, body: { error: { code: "invalid_request", message: "labels are invalid" } } }]);
+    const { client } = await connect();
+    await protect(client, { text: "Marta Silva asked for a refund.", conversation: "c" });
+    const bad = await protect(client, { text: "Rui Costa again", conversation: "c" });
+    expect(bad.isError).toBe(true);
+    const s = JSON.stringify(bad);
+    for (const v of ["Marta", "Silva", "Rui", "Costa", "person.name"]) expect(s).not.toContain(v);
+  });
+
+  it("a connection failure shows none of the table or text", async () => {
+    api = mockApi([{ body: first }, { network: "dropped" }]);
+    const { client } = await connect();
+    await protect(client, { text: "Marta Silva asked for a refund.", conversation: "c" });
+    const bad = await protect(client, { text: "Rui Costa again", conversation: "c" });
+    expect(bad.isError).toBe(true);
+    for (const v of ["Marta", "Rui"]) expect(JSON.stringify(bad)).not.toContain(v);
+  });
+
+  it("two concurrent calls on one conversation: the second sees the first's table", async () => {
+    api = mockApi([{ body: first }, { body: second }]);
+    const { client } = await connect();
+    const [a, b] = await Promise.all([
+      protect(client, { text: "Marta Silva asked for a refund.", conversation: "c" }),
+      protect(client, { text: "Marta called again. Rui Costa answered.", conversation: "c" }),
+    ]);
+    expect(a.isError).toBeFalsy();
+    expect(b.isError).toBeFalsy();
+    expect(api.requests[0]!.body).toMatchObject({ labels: { entries: [] } });
+    expect(api.requests[1]!.body).toMatchObject({ labels: table1 });
+  });
+
+  it.each([408, 503, 429])("never retries a labels call (status %i)", async (status) => {
+    api = mockApi([{ status, headers: { "retry-after": "0" }, body: { error: { code: "service_unavailable", message: "x" } } }, { body: first }]);
+    const { client } = await connect();
+    const res = await protect(client, { text: "Marta Silva asked for a refund.", conversation: "c" });
+    expect(res.isError).toBe(true);
+    expect(api.requests).toHaveLength(1);
+  });
+});
+
 describe("conversation: protect_file", () => {
   it("masks a file with the conversation's table", async () => {
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "conv-"));
@@ -274,5 +325,28 @@ describe("ConversationStore", () => {
     await protect(client, { text: "x", conversation: "two" });
     const res = await client.callTool({ name: "restore_text", arguments: { text: "[PERSON_1]", conversation: "one" } });
     expect(res.isError).toBe(true);
+  });
+});
+
+describe("conversation: labels not available", () => {
+  it("fails loudly instead of ignoring conversation", async () => {
+    const { createServer } = await import("../src/server.js");
+    const { registerProtectText } = await import("../src/tools/protect-text.js");
+    const { MapStore } = await import("../src/map-store.js");
+    const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
+    const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+    const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+    void createServer;
+    const server = new McpServer({ name: "t", version: "0" });
+    registerProtectText(server, new MapStore(), () => {
+      throw new Error("must not be called");
+    });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "c", version: "0" });
+    await Promise.all([server.connect(st), client.connect(ct)]);
+    await client.listTools();
+    const res = await client.callTool({ name: "protect_text", arguments: { text: "x", conversation: "c1" } });
+    expect(res.isError).toBe(true);
+    expect(JSON.stringify(res)).toContain("conversation_unavailable");
   });
 });

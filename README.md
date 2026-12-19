@@ -77,6 +77,7 @@ Without help, placeholder numbers restart in every call: `[PERSON_1]` in one cal
 - At most 200 conversations are kept, the least recently used first out. A conversation is dropped after 2 hours without use, and a restart drops all of them. Tables are never written to disk or logged.
 - It works with `output: "placeholders"` only. A table holds up to 5,000 entries; a full table is refused with `conversation_full`, and the fix is a new id.
 - A long text or file is split at line breaks and the table goes through the parts in order, so no overlap is billed and no session is used. `map_id` still comes back and still restores that call alone.
+- The store lives in the server process and is keyed only by the conversation id, so any caller of that same process that knows the id can restore the real values with `restore_text`. With the stdio transport there is one client per process, so this is your own data. If you run the server for several clients over a shared transport, do not share one process between people. Use ids that are hard to guess.
 - Calls on one conversation run one after another. Without `conversation`, nothing changes.
 - `restore_text` takes either `map_id` or `conversation`. Per placeholder it puts back the first entry of the table, and placeholders that are not in the table stay as written.
 

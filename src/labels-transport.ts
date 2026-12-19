@@ -25,10 +25,10 @@ export interface LabelChannel {
 function parseTable(value: unknown): LabelTable | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const { language, entries } = value as { language?: unknown; entries?: unknown };
-  if (!Array.isArray(entries)) return undefined;
+  if (entries !== undefined && !Array.isArray(entries)) return undefined;
   if (language !== undefined && typeof language !== "string") return undefined;
   const out: LabelEntry[] = [];
-  for (const e of entries) {
+  for (const e of (entries as unknown[] | undefined) ?? []) {
     if (typeof e !== "object" || e === null) return undefined;
     const { placeholder, text, type } = e as { placeholder?: unknown; text?: unknown; type?: unknown };
     if (typeof placeholder !== "string" || typeof text !== "string") return undefined;
@@ -48,7 +48,13 @@ export function createLabelClient(channel: LabelChannel, apiKey?: string): Opami
   const labelFetch = async (url: string, init: RequestInit): Promise<Response> => {
     const send = globalThis.fetch.bind(globalThis);
     if (typeof init.body !== "string") return send(url, init); // the SDK always sends a JSON string
-    const body = JSON.parse(init.body) as Record<string, unknown>;
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(init.body) as Record<string, unknown>;
+    } catch {
+      // A fixed message: a parse error would quote part of the body.
+      throw new TypeError("labels transport: the request body is not JSON");
+    }
     body["labels"] = channel.send;
     const headers = new Headers(init.headers);
     headers.delete("idempotency-key");

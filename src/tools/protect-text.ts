@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { OpamiProtect } from "opami-protect";
 import { z } from "zod";
-import { conversationField, type LabelDeps } from "../conversations.js";
+import { conversationField, labelContext, type LabelDeps } from "../conversations.js";
 import type { MapStore } from "../map-store.js";
 import { protectPlaceholders } from "../protect-placeholders.js";
 import { fail, ok, runTool, ToolError } from "../tool-result.js";
@@ -102,6 +102,7 @@ export function registerProtectText(
         if (conversation !== undefined && output === "replace") {
           throw new ToolError("invalid_arguments", `conversation works only with output "placeholders" (conversation "${conversation}").`);
         }
+        const ctx = labelContext(conversation, labels);
         const client = getClient();
         if (output === "replace") {
           const r = await client.detect({ text, ...(exclude && { exclude }), output: "replace" });
@@ -114,7 +115,7 @@ export function registerProtectText(
             request_id: r.requestId,
           });
         }
-        const r = await protectPlaceholders(client, store, text, exclude, conversation !== undefined && labels ? { id: conversation, ...labels } : undefined);
+        const r = await protectPlaceholders(client, store, text, exclude, ctx);
         return ok(protectTextOutput, {
           output: "placeholders",
           placeholder_text: r.placeholder_text,

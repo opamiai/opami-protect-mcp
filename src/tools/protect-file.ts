@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { OpamiProtect } from "opami-protect";
 import { z } from "zod";
 import { readTextFile } from "../file-text.js";
-import { type LabelDeps } from "../conversations.js";
+import { labelContext, type LabelDeps } from "../conversations.js";
 import type { MapStore } from "../map-store.js";
 import { protectPlaceholders } from "../protect-placeholders.js";
 import { ok, runTool } from "../tool-result.js";
@@ -62,10 +62,11 @@ export function registerProtectFile(
     },
     ({ path, exclude, conversation }) =>
       runTool(async () => {
+        const ctx = labelContext(conversation, labels);
         const { handle, stat } = await openWorkspaceFile(server.server, path);
         try {
           const text = await readTextFile(handle, stat);
-          const r = await protectPlaceholders(getClient(), store, text, exclude, conversation !== undefined && labels ? { id: conversation, ...labels } : undefined);
+          const r = await protectPlaceholders(getClient(), store, text, exclude, ctx);
           return ok(protectFileOutput, {
             placeholder_text: r.placeholder_text,
             map_id: r.map_id,

@@ -98,6 +98,15 @@ export interface LabelDeps {
   readonly getLabelClient: (channel: LabelChannel) => OpamiProtect;
 }
 
+/** The label context for a call, or undefined without a conversation. Fails loudly when labels cannot run. */
+export function labelContext(conversation: string | undefined, labels: LabelDeps | undefined) {
+  if (conversation === undefined) return undefined;
+  if (!labels) {
+    throw new ToolError("conversation_unavailable", `Labels are not available in this server, so conversation "${conversation}" was not used and nothing was sent.`);
+  }
+  return { id: conversation, ...labels };
+}
+
 /** Refuses a table the API would refuse. The message names the conversation id only. */
 export function assertTableFits(id: string, table: LabelTable): void {
   let bytes = 0;
