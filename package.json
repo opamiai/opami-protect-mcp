@@ -1,6 +1,6 @@
 {
   "name": "opami-protect-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP server for PII detection and redaction: hides private and sensitive data in text and files for Claude Code, Codex, Cursor and other agent tools",
   "keywords": [
     "mcp",
