@@ -19,7 +19,7 @@ Opami Protect MCP is an MCP server for PII detection and redaction that lets Cla
 
 - `protect_text`: hides private data in text and returns placeholder text and a `map_id`.
 - `protect_file`: hides private data in a UTF-8 text file inside the client's workspace folders, without the file's content entering the model's context.
-- `detect_pii`: lists each detection's `text`, `type`, `start`, `end` and `entity_id`, plus usage.
+- `detect_pii`: lists each detection's `text`, `type`, `start`, `end`, `entity_id` and `score` (confidence, 0 to 1), plus usage and `model_ms`.
 - `restore_text`: puts the real values back from the map the server kept, locally.
 
 ## Install
