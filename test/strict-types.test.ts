@@ -40,8 +40,9 @@ export const validOutputs = [
   ok(protectTextOutput, { output: "placeholders", placeholder_text: "[A_1]", map_id: "m", usage, request_id: "r" }),
   ok(protectFileOutput, { placeholder_text: "[A_1]", map_id: "m", placeholder_count: 1, usage, request_id: "r" }),
   ok(detectPiiOutput, {
-    detections: [{ text: "a", type: "t", start: 0, end: 1, entity_id: "e" }],
+    detections: [{ text: "a", type: "t", start: 0, end: 1, entity_id: "e", score: 1 }],
     usage,
+    model_ms: null,
     request_id: "r",
   }),
   ok(restoreTextOutput, { restored_text: "a", restored_count: 1, not_found_count: 0 }),

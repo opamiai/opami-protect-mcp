@@ -56,7 +56,7 @@ After adding it, the client lists four tools: `protect_text`, `protect_file`, `d
 
 - **`protect_text`**: inputs `text`, optional `exclude` (at most 50), `output` (`"placeholders"` by default, or `"replace"`) and `return_map`. Returns the text with placeholders such as `[PERSON_1]` and a `map_id`. `output: "replace"` puts fake data in instead. It works in 7 languages, costs twice as much and cannot be restored.
 - **`protect_file`**: inputs `path` and optional `exclude`. Reads a UTF-8 text file of up to 1 MB inside the workspace folders the client shares. Paths outside them are refused, including through symlinks. PDF, DOCX and other binary files are refused. The file's content never enters the model's context. If the client shares no workspace folders, every path is refused, so use `protect_text`.
-- **`detect_pii`**: inputs `text` and optional `exclude`. Returns each detection's `text`, `type`, `start`, `end` (UTF-16 indices) and `entity_id`, plus usage. The detections include the real values.
+- **`detect_pii`**: inputs `text` and optional `exclude`. Returns each detection's `text`, `type`, `start`, `end` (UTF-16 indices), `entity_id` and `score` (the model's confidence, 0 to 1, not calibrated; 1 for checksum-validated values and rule matches), plus usage and `model_ms` (the model's own run time in milliseconds). The detections include the real values.
 - **`restore_text`**: inputs `text` and `map_id`. Puts the real values back from the map the server kept. Runs locally, with no network call.
 
 ## Long texts and files

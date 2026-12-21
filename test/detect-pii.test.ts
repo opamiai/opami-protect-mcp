@@ -8,9 +8,10 @@ const body = {
   request_id: "req_det_1",
   model: "protect-v1",
   detections: [
-    { text: "José", type: "person.name.first", start: 7, end: 11, entity_id: "e1" },
+    { text: "José", type: "person.name.first", start: 7, end: 11, entity_id: "e1", score: 0.9731 },
     { text: "jose@exemplo.pt", type: "contact.email", start: 18, end: 33, entity_id: "e2" },
   ],
+  model_ms: 12,
   usage: { characters: 33, cost_eur: "0.00003300" },
 };
 
@@ -121,21 +122,31 @@ describe("detect_pii", () => {
     for (const x of d) expect(TEXT.slice(x.start, x.end)).toBe(x.text);
   });
 
+  it("model_ms is null when the API does not send it", async () => {
+    const older: Record<string, unknown> = { ...body };
+    delete older.model_ms;
+    api = mockApi([{ body: older }]);
+    const { res } = await call();
+    expect((res.structuredContent as any).model_ms).toBeNull();
+  });
+
   it("each detection has exactly the expected keys, in order", async () => {
     api = mockApi([{ body }]);
     const { res } = await call();
     const d = (res.structuredContent as any).detections;
     expect(d).toHaveLength(2);
-    expect(Object.keys(d[0])).toEqual(["text", "type", "start", "end", "entity_id"]);
+    expect(Object.keys(d[0])).toEqual(["text", "type", "start", "end", "entity_id", "score"]);
     expect(d[0]).toEqual({
       text: "José", type: "person.name.first", start: 9, end: 13,
-      entity_id: "e1",
+      entity_id: "e1", score: 0.9731,
     });
     expect(Object.keys(d[1])).toEqual(Object.keys(d[0]));
+    // No score from the API: the SDK reports 1.
     expect(d[1]).toEqual({
       text: "jose@exemplo.pt", type: "contact.email", start: 20, end: 35,
-      entity_id: "e2",
+      entity_id: "e2", score: 1,
     });
+    expect((res.structuredContent as any).model_ms).toBe(12);
     expect(d.map((x: any) => x.entity_id)).toEqual(["e1", "e2"]);
   });
 
