@@ -122,4 +122,4 @@ Failures come back as tool errors with the API error code, message, request id a
 - Docs: https://console.opami.ai/docs
 - MIT, see [`LICENSE`](LICENSE).
 
-<a href="https://serverdex.io/server/io-github-opamiai-opami-protect-mcp?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="Opami Protect — listed on Serverdex" width="123" height="40" loading="lazy"></a>
+<a href="https://serverdex.io/server/io-github-opamiai-opami-protect-mcp?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="Opami Protect, listed on Serverdex" width="123" height="40" loading="lazy"></a>
