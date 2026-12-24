@@ -25,17 +25,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24.24.0
           cache: npm
           registry-url: https://registry.npmjs.org
       - name: Preflight
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           fail() { echo "$1"; exit 1; }
-          [ -n "$NPM_TOKEN" ] || fail "NPM_TOKEN is not set; add it before publishing"
           pkg_version=$(node -p "require('./package.json').version")
           srv_version=$(node -p "require('./server.json').version")
           srv_pkg_version=$(node -p "require('./server.json').packages[0].version")
@@ -65,7 +63,6 @@ jobs:
       - run: npm run test:pack
       - name: Publish to npm
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
