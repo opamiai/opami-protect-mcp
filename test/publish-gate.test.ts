@@ -59,6 +59,18 @@ describe('publish gate', () => {
     }
   })
 
+  it('publish.yml uses no npm token: no secrets reference and no NODE_AUTH_TOKEN', () => {
+    const text = read(publishName)
+    expect(text).not.toMatch(/\bsecrets\./)
+    expect(text).not.toContain('NODE_AUTH_TOKEN')
+  })
+
+  it('publish.yml publishes with OIDC: id-token is write and Node is exactly 24.24.0', () => {
+    const text = read(publishName)
+    expect(text).toMatch(/^\s*id-token:\s*write\s*(#.*)?$/m)
+    expect(text).toMatch(/^\s*node-version:\s*24\.24\.0\s*(#.*)?$/m)
+  })
+
   it('no root .npmrc holds an auth token', () => {
     const f = resolve(root, '.npmrc')
     if (existsSync(f)) expect(readFileSync(f, 'utf8')).not.toContain('_authToken')
