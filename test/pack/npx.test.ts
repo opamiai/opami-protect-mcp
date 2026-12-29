@@ -9,7 +9,7 @@ import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotoc
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const TARBALL = "opami-protect-mcp-0.3.0.tgz";
+const TARBALL = "opami-protect-mcp-0.3.1.tgz";
 
 let tmp = "";
 let mcpTgz = "";
@@ -86,7 +86,7 @@ async function checkServer(
   const client = new Client({ name: "pack-test", version: "0.0.0" });
   try {
     await client.connect(transport);
-    expect(client.getServerVersion()).toMatchObject({ name: "opami-protect-mcp", version: "0.3.0" });
+    expect(client.getServerVersion()).toMatchObject({ name: "opami-protect-mcp", version: "0.3.1" });
     expect(client.getServerCapabilities()?.tools).toBeDefined();
     const names = (await client.listTools()).tools.map((t) => t.name);
     if (label) expect([...names].sort()).toEqual(["detect_pii", "protect_file", "protect_text", "restore_text"]);
@@ -112,7 +112,7 @@ describe("packed tarball", () => {
       dependencies: Record<string, string>;
     };
     expect(pkg.name).toBe("opami-protect-mcp");
-    expect(pkg.version).toBe("0.3.0");
+    expect(pkg.version).toBe("0.3.1");
     expect(pkg.license).toBe("MIT");
     const serverJson = JSON.parse(readFileSync(join(repoRoot, "server.json"), "utf8")) as { name: string };
     expect(pkg.mcpName).toBe(serverJson.name);
